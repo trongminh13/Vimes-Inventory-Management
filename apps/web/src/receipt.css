@@ -1,0 +1,57 @@
+.receipt-table {
+  overflow-x: auto;
+}
+.receipt-table td small {
+  display: block;
+  color: #687384;
+  margin-top: 6px;
+}
+.receipt-table input {
+  min-width: 105px;
+}
+.receipt-table select {
+  min-width: 230px;
+}
+.total > div {
+  display: grid;
+  gap: 5px;
+  text-align: right;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+@media (max-width: 700px) {
+  .receipt-table thead {
+    display: none;
+  }
+  .receipt-table table,
+  .receipt-table tbody,
+  .receipt-table tr,
+  .receipt-table td {
+    display: block;
+    width: 100%;
+  }
+  .receipt-table tr {
+    border-bottom: 1px solid #dfe6e2;
+    padding: 12px 0;
+  }
+  .receipt-table td {
+    border: 0;
+    display: grid;
+    grid-template-columns: 125px 1fr;
+    gap: 8px;
+    align-items: center;
+    padding: 6px;
+  }
+  .receipt-table td[data-label]::before {
+    content: attr(data-label);
+    color: #687384;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .receipt-table input,
+  .receipt-table select {
+    min-width: 0;
+  }
+}
