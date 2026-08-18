@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Boxes, ClipboardList, LogOut, Package, Plus, Warehouse } from 'lucide-react';
+import { Boxes, ClipboardList, LoaderCircle, LogOut, Package, Plus, Warehouse } from 'lucide-react';
 import { api, dateVN, money } from './api';
 import { ReceiptForm } from './ReceiptForm';
 import { CatalogPage } from './CatalogPage';
@@ -116,24 +116,47 @@ function Login() {
         className="panel"
         onSubmit={(x) => {
           x.preventDefault();
+          if (m.isPending) return;
+          setE('');
           m.mutate();
         }}
       >
         <h1>VIMES</h1>
         <p>Quản lý nhập kho</p>
-        {e && <div className="alert">{e}</div>}
+        {e && (
+          <div className="alert login-error" role="alert" aria-live="polite">
+            {e}
+          </div>
+        )}
         <Field label="Tên đăng nhập">
-          <input value={username} onChange={(x) => setUsername(x.target.value)} required />
+          <input
+            autoComplete="username"
+            value={username}
+            disabled={m.isPending}
+            onChange={(x) => {
+              setUsername(x.target.value);
+              if (e) setE('');
+            }}
+            required
+          />
         </Field>
         <Field label="Mật khẩu">
           <input
             type="password"
+            autoComplete="current-password"
             value={password}
-            onChange={(x) => setPassword(x.target.value)}
+            disabled={m.isPending}
+            onChange={(x) => {
+              setPassword(x.target.value);
+              if (e) setE('');
+            }}
             required
           />
         </Field>
-        <button className="primary">Đăng nhập</button>
+        <button className="primary login-submit" disabled={m.isPending}>
+          {m.isPending && <LoaderCircle className="spinner" />}
+          {m.isPending ? 'Đang đăng nhập…' : 'Đăng nhập'}
+        </button>
       </form>
     </div>
   );
@@ -188,7 +211,7 @@ function Receipts() {
                 <td className="strong">{r.receipt_no}</td>
                 <td>{dateVN(r.receipt_date)}</td>
                 <td>{r.warehouse_name}</td>
-                <td>{r.deliverer_name || '—'}</td>
+                <td>{r.deliverer_name || 'Chưa cập nhật'}</td>
                 <td>{money(r.total_amount)}</td>
                 <td>{badge(r.status)}</td>
               </tr>
@@ -204,6 +227,7 @@ function ReceiptDetail() {
     { id } = useParams(),
     nav = useNavigate(),
     qc = useQueryClient();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const { data: r }: any = useQuery({
     queryKey: ['receipt', id],
     queryFn: () => api('/receipts/' + id),
@@ -214,7 +238,10 @@ function ReceiptDetail() {
   });
   const del = useMutation({
     mutationFn: () => api('/receipts/' + id, { method: 'DELETE' }),
-    onSuccess: () => nav('/'),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['receipts'] });
+      nav('/');
+    },
   });
   if (!r) return <p>Đang tải…</p>;
   return (
@@ -224,7 +251,21 @@ function ReceiptDetail() {
           {r.status === 'DRAFT' && can(u, 'WAREHOUSE_STAFF') && (
             <>
               <button onClick={() => nav(`/receipts/${id}/edit`)}>Sửa</button>
-              <button onClick={() => confirm('Xóa phiếu?') && del.mutate()}>Xóa</button>
+              {confirmDelete ? (
+                <span className="inline-confirm" role="status">
+                  Xóa phiếu nháp này?
+                  <button className="danger" disabled={del.isPending} onClick={() => del.mutate()}>
+                    {del.isPending ? 'Đang xóa…' : 'Xác nhận'}
+                  </button>
+                  <button disabled={del.isPending} onClick={() => setConfirmDelete(false)}>
+                    Hủy
+                  </button>
+                </span>
+              ) : (
+                <button className="danger-text" onClick={() => setConfirmDelete(true)}>
+                  Xóa
+                </button>
+              )}
             </>
           )}
           {r.status === 'DRAFT' && can(u, 'MANAGER') && (
@@ -242,10 +283,22 @@ function ReceiptDetail() {
       <section className="panel">
         {badge(r.status)}
         <div className="summary">
-          <b>{r.warehouse_name}</b>
-          <span>{r.deliverer_name || '—'}</span>
-          <span>{r.invoice_number || 'Không có hóa đơn'}</span>
-          <span>{r.creator_name || '—'}</span>
+          <div>
+            <small>Kho nhập</small>
+            <b>{r.warehouse_name}</b>
+          </div>
+          <div>
+            <small>Người giao hàng</small>
+            <span>{r.deliverer_name || 'Chưa cập nhật'}</span>
+          </div>
+          <div>
+            <small>Số hóa đơn</small>
+            <span>{r.invoice_number || 'Không có hóa đơn'}</span>
+          </div>
+          <div>
+            <small>Người tạo</small>
+            <span>{r.creator_name || 'Hệ thống'}</span>
+          </div>
         </div>
         <div className="receipt-table">
           <table>
@@ -320,11 +373,39 @@ function Inventory() {
           </tbody>
         </table>
         <h2>Biến động gần đây</h2>
-        {mov?.map((x: any) => (
-          <p key={x.id}>
-            {x.receipt_no} · {x.product_name} · {x.quantity_delta}
-          </p>
-        ))}
+        <table>
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Chứng từ</th>
+              <th>Kho</th>
+              <th>Sản phẩm</th>
+              <th style={{ textAlign: 'right' }}>Số lượng</th>
+            </tr>
+          </thead>
+          <tbody>
+            {mov?.map((x: any) => (
+              <tr key={x.id}>
+                <td>{new Date(x.created_at).toLocaleString('vi-VN')}</td>
+                <td className="strong">{x.receipt_no}</td>
+                <td>{x.warehouse_name}</td>
+                <td>
+                  {x.sku} — {x.product_name}
+                </td>
+                <td
+                  style={{
+                    textAlign: 'right',
+                    color: Number(x.quantity_delta) > 0 ? '#126c48' : '#ba3434',
+                    fontWeight: 'bold',
+                  }}
+                >
+                  {Number(x.quantity_delta) > 0 ? '+' : ''}
+                  {x.quantity_delta}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
     </>
   );
