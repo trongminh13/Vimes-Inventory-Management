@@ -166,7 +166,7 @@ function Receipts() {
     nav = useNavigate();
   const [q, setQ] = useState(''),
     [status, setStatus] = useState('');
-  const { data }: any = useQuery({
+  const { data, isLoading, error }: any = useQuery({
     queryKey: ['receipts', q, status],
     queryFn: () => api(`/receipts?search=${encodeURIComponent(q)}&status=${status}`),
   });
@@ -194,30 +194,37 @@ function Receipts() {
             <option value="CANCELLED">Đã hủy</option>
           </select>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Số phiếu</th>
-              <th>Ngày</th>
-              <th>Kho</th>
-              <th>Người giao</th>
-              <th>Tổng tiền</th>
-              <th>Trạng thái</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.data?.map((r: any) => (
-              <tr key={r.id} onClick={() => nav('/receipts/' + r.id)}>
-                <td className="strong">{r.receipt_no}</td>
-                <td>{dateVN(r.receipt_date)}</td>
-                <td>{r.warehouse_name}</td>
-                <td>{r.deliverer_name || 'Chưa cập nhật'}</td>
-                <td>{money(r.total_amount)}</td>
-                <td>{badge(r.status)}</td>
+        {error && <div className="alert">{error.message}</div>}
+        {isLoading ? (
+          <div className="empty">Đang tải danh sách phiếu…</div>
+        ) : !data?.data?.length ? (
+          <div className="empty">Chưa có phiếu nhập phù hợp.</div>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Số phiếu</th>
+                <th>Ngày</th>
+                <th>Kho</th>
+                <th>Người giao</th>
+                <th>Tổng tiền</th>
+                <th>Trạng thái</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data?.data?.map((r: any) => (
+                <tr key={r.id} onClick={() => nav('/receipts/' + r.id)}>
+                  <td className="strong">{r.receipt_no}</td>
+                  <td>{dateVN(r.receipt_date)}</td>
+                  <td>{r.warehouse_name}</td>
+                  <td>{r.deliverer_name || 'Chưa cập nhật'}</td>
+                  <td>{money(r.total_amount)}</td>
+                  <td>{badge(r.status)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
     </>
   );
@@ -228,13 +235,27 @@ function ReceiptDetail() {
     nav = useNavigate(),
     qc = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const { data: r }: any = useQuery({
+  const [actionError, setActionError] = useState('');
+  const {
+    data: r,
+    isLoading,
+    error,
+  }: any = useQuery({
     queryKey: ['receipt', id],
     queryFn: () => api('/receipts/' + id),
   });
   const act = useMutation({
     mutationFn: (a: string) => api(`/receipts/${id}/${a}`, { method: 'POST' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['receipt', id] }),
+    onSuccess: async () => {
+      setActionError('');
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['receipt', id] }),
+        qc.invalidateQueries({ queryKey: ['receipts'] }),
+        qc.invalidateQueries({ queryKey: ['inventory'] }),
+        qc.invalidateQueries({ queryKey: ['movements'] }),
+      ]);
+    },
+    onError: (reason: Error) => setActionError(reason.message),
   });
   const del = useMutation({
     mutationFn: () => api('/receipts/' + id, { method: 'DELETE' }),
@@ -243,7 +264,9 @@ function ReceiptDetail() {
       nav('/');
     },
   });
-  if (!r) return <p>Đang tải…</p>;
+  if (isLoading) return <div className="empty">Đang tải phiếu…</div>;
+  if (error) return <div className="alert">{error.message}</div>;
+  if (!r) return <div className="empty">Không tìm thấy phiếu.</div>;
   return (
     <>
       <Header title={r.receipt_no} subtitle={r.reason}>
@@ -269,17 +292,26 @@ function ReceiptDetail() {
             </>
           )}
           {r.status === 'DRAFT' && can(u, 'MANAGER') && (
-            <button className="primary" onClick={() => act.mutate('complete')}>
-              Hoàn tất
+            <button
+              className="primary"
+              disabled={act.isPending}
+              onClick={() => act.mutate('complete')}
+            >
+              {act.isPending ? 'Đang xử lý…' : 'Hoàn tất'}
             </button>
           )}
           {r.status === 'COMPLETED' && can(u, 'MANAGER') && (
-            <button className="danger" onClick={() => act.mutate('cancel')}>
-              Hủy phiếu
+            <button
+              className="danger"
+              disabled={act.isPending}
+              onClick={() => act.mutate('cancel')}
+            >
+              {act.isPending ? 'Đang xử lý…' : 'Hủy phiếu'}
             </button>
           )}
         </div>
       </Header>
+      {actionError && <div className="alert">{actionError}</div>}
       <section className="panel">
         {badge(r.status)}
         <div className="summary">
@@ -348,8 +380,15 @@ function ReceiptDetail() {
   );
 }
 function Inventory() {
-  const { data }: any = useQuery({ queryKey: ['inventory'], queryFn: () => api('/inventory') });
-  const { data: mov }: any = useQuery({
+  const { data, isLoading, error }: any = useQuery({
+    queryKey: ['inventory'],
+    queryFn: () => api('/inventory'),
+  });
+  const {
+    data: mov,
+    isLoading: movementsLoading,
+    error: movementsError,
+  }: any = useQuery({
     queryKey: ['movements'],
     queryFn: () => api('/inventory/movements'),
   });
@@ -357,6 +396,13 @@ function Inventory() {
     <>
       <Header title="Tồn kho" subtitle="Số dư và lịch sử biến động" />
       <section className="panel">
+        {(error || movementsError) && (
+          <div className="alert">{error?.message || movementsError?.message}</div>
+        )}
+        {(isLoading || movementsLoading) && <div className="empty">Đang tải tồn kho…</div>}
+        {!isLoading && !error && !data?.length && (
+          <div className="empty">Chưa có số dư tồn kho.</div>
+        )}
         <table>
           <tbody>
             {data?.map((x: any) => (
@@ -373,6 +419,9 @@ function Inventory() {
           </tbody>
         </table>
         <h2>Biến động gần đây</h2>
+        {!movementsLoading && !movementsError && !mov?.length && (
+          <div className="empty">Chưa có biến động kho.</div>
+        )}
         <table>
           <thead>
             <tr>

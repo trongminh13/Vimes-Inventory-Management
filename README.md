@@ -31,4 +31,10 @@ npm test
 npm run build
 ```
 
+Integration test chỉ chạy trên database có tên kết thúc bằng `_test`:
+
+```bash
+DATABASE_URL=postgres://vimes:vimes@localhost:5432/vimes_test npm run test:integration -w @vimes/api
+```
+
 Swagger: http://localhost:8080/docs

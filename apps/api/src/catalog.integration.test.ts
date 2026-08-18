@@ -12,7 +12,7 @@ let csrf = '',
   unitId = '';
 beforeAll(async () => {
   const database = (await pool.query('select current_database() name')).rows[0].name;
-  if (process.env.ALLOW_INTEGRATION_DB !== 'true' && !database.endsWith('_test'))
+  if (!database.endsWith('_test'))
     throw new Error(`Từ chối chạy integration test trên database ${database}`);
   await migrate();
   userId = (
@@ -38,6 +38,14 @@ afterAll(async () => {
 const write = (method: 'post' | 'put' | 'delete', url: string) =>
   agent[method](url).set('X-CSRF-Token', decodeURIComponent(csrf));
 describe('catalog API', () => {
+  it('trả cùng lỗi xác thực khi thông tin đăng nhập sai nhưng đúng kiểu dữ liệu', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: 'admin', password: 'sai' });
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('INVALID_CREDENTIALS');
+  });
+
   it('chặn CSRF và validate payload strict', async () => {
     expect((await agent.post('/api/v1/units').send({ code: 'X', name: 'X' })).status).toBe(403);
     expect((await write('post', '/api/v1/units').send({ code: ' ', name: 'X' })).status).toBe(422);

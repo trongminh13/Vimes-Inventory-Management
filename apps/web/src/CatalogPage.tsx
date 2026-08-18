@@ -12,8 +12,18 @@ export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
     [confirmingId, setConfirmingId] = useState<string | null>(null);
   const qc = useQueryClient(),
     canManage = rank[userRole] >= rank.MANAGER;
-  const { data } = useQuery<any[]>({ queryKey: [kind], queryFn: () => api('/' + kind) });
-  const { data: units } = useQuery<any[]>({ queryKey: ['units'], queryFn: () => api('/units') });
+  const {
+    data,
+    isLoading,
+    error: loadError,
+  } = useQuery<any[]>({
+    queryKey: [kind],
+    queryFn: () => api('/' + kind),
+  });
+  const { data: units, error: unitsError } = useQuery<any[]>({
+    queryKey: ['units'],
+    queryFn: () => api('/units'),
+  });
   const done = () => {
       setEditing(null);
       setForm({});
@@ -88,7 +98,11 @@ export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
           </button>
         ))}
       </div>
-      {error && <div className="alert">{error}</div>}
+      {(error || loadError || (kind === 'products' && unitsError)) && (
+        <div className="alert">
+          {error || (loadError as Error)?.message || (unitsError as Error)?.message}
+        </div>
+      )}
       {editing && (
         <form
           className="panel form"
@@ -174,6 +188,10 @@ export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
         </form>
       )}
       <section className="panel">
+        {isLoading && <div className="empty">Đang tải danh mục…</div>}
+        {!isLoading && !loadError && !data?.length && (
+          <div className="empty">Danh mục chưa có dữ liệu.</div>
+        )}
         <table>
           <thead>
             <tr>

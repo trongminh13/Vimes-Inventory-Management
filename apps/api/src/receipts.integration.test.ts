@@ -12,7 +12,7 @@ const agent = request.agent(app),
 let csrf = '';
 beforeAll(async () => {
   const db = (await pool.query('select current_database() name')).rows[0].name;
-  if (process.env.ALLOW_INTEGRATION_DB !== 'true' && !db.endsWith('_test'))
+  if (!db.endsWith('_test'))
     throw new Error(`Từ chối chạy integration test trên database ${db}; hãy dùng *_test`);
   await migrate();
   ids.unit = (

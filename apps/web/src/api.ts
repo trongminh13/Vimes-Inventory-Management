@@ -1,3 +1,5 @@
+import { Decimal } from 'decimal.js';
+
 const BASE = import.meta.env.VITE_API_URL ?? '/api/v1';
 const cookie = (name: string) =>
   document.cookie
@@ -70,10 +72,20 @@ export const money = (v: string | number) =>
   }).format(Number(v));
 export const dateVN = (v: string) => new Intl.DateTimeFormat('vi-VN').format(new Date(v));
 export const lineAmount = (quantity: string | number, price: string | number) =>
-  Math.round((Number(quantity) || 0) * (Number(price) || 0) * 100) / 100;
+  new Decimal(quantity || 0)
+    .mul(price || 0)
+    .toDecimalPlaces(2)
+    .toNumber();
 export const receiptTotal = (
   items: Array<{ actualQty: string | number; unitPrice: string | number }>
-) => items.reduce((sum, item) => sum + lineAmount(item.actualQty, item.unitPrice), 0);
+) =>
+  items
+    .reduce(
+      (sum, item) =>
+        sum.add(new Decimal(item.actualQty || 0).mul(item.unitPrice || 0).toDecimalPlaces(2)),
+      new Decimal(0)
+    )
+    .toNumber();
 const digits = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín'];
 const readTrio = (value: number, full = false) => {
   const hundred = Math.floor(value / 100),

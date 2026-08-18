@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, lineAmount, money, moneyInWords, receiptTotal } from './api';
@@ -13,9 +13,21 @@ type Product = {
   unit_name: string;
 };
 type Warehouse = { id: string; code: string; name: string };
-type Item = { productId: string; documentQty: string; actualQty: string; unitPrice: string };
+type Item = {
+  clientId: string;
+  productId: string;
+  documentQty: string;
+  actualQty: string;
+  unitPrice: string;
+};
 type FormState = Record<string, unknown> & { warehouseId: string; items: Item[] };
-const emptyItem = (): Item => ({ productId: '', documentQty: '1', actualQty: '1', unitPrice: '0' });
+const emptyItem = (): Item => ({
+  clientId: crypto.randomUUID(),
+  productId: '',
+  documentQty: '1',
+  actualQty: '1',
+  unitPrice: '0',
+});
 const blank = (): FormState => ({
   receiptDate: new Date().toISOString().slice(0, 10),
   organization: 'VIMES',
@@ -53,18 +65,32 @@ const fields = [
 
 export function ReceiptForm() {
   const { id } = useParams(),
-    navigate = useNavigate();
+    navigate = useNavigate(),
+    queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(blank()),
-    [error, setError] = useState('');
-  const { data: products } = useQuery({
+    [error, setError] = useState(''),
+    [itemWarning, setItemWarning] = useState('');
+  const {
+    data: products,
+    isLoading: productsLoading,
+    error: productsError,
+  } = useQuery({
     queryKey: ['products'],
     queryFn: () => api<Product[]>('/products'),
   });
-  const { data: warehouses } = useQuery({
+  const {
+    data: warehouses,
+    isLoading: warehousesLoading,
+    error: warehousesError,
+  } = useQuery({
     queryKey: ['warehouses'],
     queryFn: () => api<Warehouse[]>('/warehouses'),
   });
-  const { data: old, isLoading } = useQuery<any>({
+  const {
+    data: old,
+    isLoading,
+    error: receiptError,
+  } = useQuery<any>({
     queryKey: ['receipt', id],
     queryFn: () => api('/receipts/' + id),
     enabled: Boolean(id),
@@ -88,6 +114,7 @@ export function ReceiptForm() {
         warehouseKeeperName: old.warehouse_keeper_name ?? '',
         chiefAccountantName: old.chief_accountant_name ?? '',
         items: old.items.map((item: any) => ({
+          clientId: item.id ?? crypto.randomUUID(),
           productId: item.product_id,
           documentQty: item.document_qty,
           actualQty: item.actual_qty,
@@ -96,12 +123,22 @@ export function ReceiptForm() {
       });
   }, [old]);
   const save = useMutation({
-    mutationFn: () =>
-      api(id ? '/receipts/' + id : '/receipts', {
+    mutationFn: () => {
+      const { items, ...receipt } = form;
+      const payload = {
+        ...receipt,
+        items: items.map(({ clientId: _clientId, ...item }) => item),
+      };
+      return api(id ? '/receipts/' + id : '/receipts', {
         method: id ? 'PUT' : 'POST',
-        body: JSON.stringify(form),
-      }),
-    onSuccess: (receipt: any) => navigate('/receipts/' + receipt.id),
+        body: JSON.stringify(payload),
+      });
+    },
+    onSuccess: async (receipt: any) => {
+      queryClient.setQueryData(['receipt', receipt.id], receipt);
+      await queryClient.invalidateQueries({ queryKey: ['receipts'] });
+      navigate('/receipts/' + receipt.id);
+    },
     onError: (reason: Error) => setError(reason.message),
   });
   const set = (key: string, value: unknown) => setForm((current) => ({ ...current, [key]: value }));
@@ -114,6 +151,9 @@ export function ReceiptForm() {
     }));
   const total = receiptTotal(form.items);
   if (id && isLoading) return <div className="empty">Đang tải phiếu…</div>;
+  if (receiptError) return <div className="alert">{(receiptError as Error).message}</div>;
+  const catalogsLoading = productsLoading || warehousesLoading;
+  const catalogError = productsError || warehousesError;
   return (
     <>
       <header>
@@ -130,6 +170,8 @@ export function ReceiptForm() {
           save.mutate();
         }}
       >
+        {catalogsLoading && <div className="empty">Đang tải danh mục…</div>}
+        {catalogError && <div className="alert">{(catalogError as Error).message}</div>}
         {error && <div className="alert">{error}</div>}
         <div className="grid">
           {fields.map(([label, key, type]) => (
@@ -190,7 +232,7 @@ export function ReceiptForm() {
               {form.items.map((item, index) => {
                 const product = products?.find((candidate) => candidate.id === item.productId);
                 return (
-                  <tr key={index}>
+                  <tr key={item.clientId}>
                     <td data-label="STT">{index + 1}</td>
                     <td data-label="Sản phẩm">
                       <select
@@ -246,20 +288,25 @@ export function ReceiptForm() {
                       <strong>{money(lineAmount(item.actualQty, item.unitPrice))}</strong>
                     </td>
                     <td>
-                      {form.items.length > 1 && (
-                        <button
-                          className="danger-text"
-                          type="button"
-                          onClick={() =>
-                            setForm((current) => ({
-                              ...current,
-                              items: current.items.filter((_, position) => position !== index),
-                            }))
+                      <button
+                        className="danger-text"
+                        type="button"
+                        onClick={() => {
+                          if (form.items.length === 1) {
+                            setItemWarning(
+                              'Không thể xóa dòng cuối. Phiếu phải có ít nhất một mặt hàng.'
+                            );
+                            return;
                           }
-                        >
-                          Xóa
-                        </button>
-                      )}
+                          setItemWarning('');
+                          setForm((current) => ({
+                            ...current,
+                            items: current.items.filter((_, position) => position !== index),
+                          }));
+                        }}
+                      >
+                        Xóa
+                      </button>
                     </td>
                   </tr>
                 );
@@ -267,6 +314,7 @@ export function ReceiptForm() {
             </tbody>
           </table>
         </div>
+        {itemWarning && <div className="alert item-warning">{itemWarning}</div>}
         <div className="total">
           <div>
             <small>Tổng số tiền</small>
@@ -278,7 +326,10 @@ export function ReceiptForm() {
           <button type="button" disabled={save.isPending} onClick={() => navigate(-1)}>
             Quay lại
           </button>
-          <button className="primary" disabled={save.isPending}>
+          <button
+            className="primary"
+            disabled={save.isPending || catalogsLoading || !!catalogError}
+          >
             {save.isPending ? 'Đang lưu…' : id ? 'Lưu thay đổi' : 'Lưu phiếu nháp'}
           </button>
         </div>

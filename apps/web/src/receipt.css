@@ -17,6 +17,9 @@
   gap: 5px;
   text-align: right;
 }
+.item-warning {
+  margin-top: 12px;
+}
 button:disabled {
   cursor: not-allowed;
   opacity: 0.6;

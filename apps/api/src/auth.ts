@@ -68,8 +68,8 @@ export const loginLimit = rateLimit({
   legacyHeaders: false,
 });
 const loginSchema = z.object({
-  username: z.string().trim().min(3).max(80),
-  password: z.string().min(10).max(200),
+  username: z.string().trim().min(1).max(80),
+  password: z.string().min(1).max(200),
 });
 export async function login(req: Request, res: any) {
   const input = loginSchema.parse(req.body);

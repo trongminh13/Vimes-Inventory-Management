@@ -6,8 +6,9 @@ describe('receipt domain', () => {
       totals([
         { actualQty: 3, unitPrice: 10.15 },
         { actualQty: 2, unitPrice: 0.1 },
+        { actualQty: 0.201, unitPrice: 5 },
       ])
-    ).toEqual({ lines: ['30.45', '0.2'], total: '30.65' }));
+    ).toEqual({ lines: ['30.45', '0.2', '1.01'], total: '31.66' }));
   it('đọc tổng tiền', () => expect(moneyInWords('1505')).toBe('Một nghìn năm trăm lẻ năm đồng'));
   it('từ chối mặt hàng trùng', () => {
     const base = {

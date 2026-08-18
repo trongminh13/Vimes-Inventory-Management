@@ -260,6 +260,14 @@ tbody tr:hover {
   gap: 10px;
   justify-content: flex-end;
 }
+.inline-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #9f2828;
+  font-size: 12px;
+  font-weight: 600;
+}
 .alert {
   background: #fff0f0;
   border: 1px solid #f3caca;
@@ -267,6 +275,60 @@ tbody tr:hover {
   padding: 11px;
   border-radius: 8px;
   margin-bottom: 15px;
+}
+.login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at top, #e8f3ee 0, #f4f6f8 55%);
+}
+.login .panel {
+  width: min(100%, 390px);
+  padding: 32px;
+}
+.login .panel > p {
+  color: #687384;
+  margin: 4px 0 24px;
+}
+.login label {
+  display: block;
+  margin-bottom: 16px;
+}
+.login label span {
+  display: block;
+  color: #536071;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 7px;
+}
+.login-submit {
+  width: 100%;
+  min-height: 42px;
+  transition:
+    background-color 0.15s ease,
+    opacity 0.15s ease;
+}
+.login-error {
+  animation: login-error-in 0.18s ease-out;
+}
+.spinner {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes login-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .summary {
   display: grid;
