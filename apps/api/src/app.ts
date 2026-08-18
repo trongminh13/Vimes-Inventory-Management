@@ -190,27 +190,23 @@ app.use('/api/v1', api);
 app.use((error: any, req: any, res: any, _next: any) => {
   req.log?.error(error);
   if (error instanceof ZodError)
-    return res
-      .status(422)
-      .json({
-        error: {
-          code: 'VALIDATION_ERROR',
-          message: 'Dữ liệu không hợp lệ',
-          details: error.flatten(),
-          requestId: req.id,
-        },
-      });
+    return res.status(422).json({
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Dữ liệu không hợp lệ',
+        details: error.flatten(),
+        requestId: req.id,
+      },
+    });
   if (error instanceof AppError)
-    return res
-      .status(error.status)
-      .json({
-        error: {
-          code: error.code,
-          message: error.message,
-          details: error.details,
-          requestId: req.id,
-        },
-      });
+    return res.status(error.status).json({
+      error: {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        requestId: req.id,
+      },
+    });
   const known: Record<string, [number, string, string]> = {
     '22P02': [400, 'INVALID_ID', 'Định dạng định danh không hợp lệ'],
     '23503': [422, 'REFERENCE_ERROR', 'Dữ liệu tham chiếu không hợp lệ'],
@@ -219,9 +215,7 @@ app.use((error: any, req: any, res: any, _next: any) => {
   };
   const m = known[error?.code];
   if (m) return res.status(m[0]).json({ error: { code: m[1], message: m[2], requestId: req.id } });
-  res
-    .status(500)
-    .json({
-      error: { code: 'INTERNAL_ERROR', message: 'Có lỗi hệ thống xảy ra', requestId: req.id },
-    });
+  res.status(500).json({
+    error: { code: 'INTERNAL_ERROR', message: 'Có lỗi hệ thống xảy ra', requestId: req.id },
+  });
 });

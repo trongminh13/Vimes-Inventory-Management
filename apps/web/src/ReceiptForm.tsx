@@ -51,7 +51,7 @@ const fields = [
   ['Kế toán trưởng', 'chiefAccountantName', 'text'],
 ] as const;
 
-export function ReceiptFormNew() {
+export function ReceiptForm() {
   const { id } = useParams(),
     navigate = useNavigate();
   const [form, setForm] = useState<FormState>(blank()),
