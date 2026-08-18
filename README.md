@@ -1,34 +1,58 @@
-# VIMES Inventory
+# Vimes Inventory
 
-Ứng dụng quản lý phiếu nhập kho sử dụng React, TypeScript, Express và PostgreSQL (`pg-native`/`libpq` trong Docker).
+Bài test cho vị trí Backend/Fullstack tại VIMES. Viết ứng dụng quản lý phiếu nhập kho theo mẫu số 01-VT, dùng Node.js + Express + PostgreSQL phía server và React ở client.
 
-## Chạy ứng dụng
+Stack: TypeScript, Express 5, pg (libpq trong Docker), React 19, React Query, Zod, Argon2, JWT.
+
+## Chạy nhanh bằng Docker
 
 ```bash
 docker compose up --build
 ```
 
-Mở http://localhost:8080
+Mở http://localhost:8080 — tài khoản mặc định `admin / Vimes@Kho2026`.
 
-## Đăng nhập
+Swagger UI: http://localhost:8080/docs
 
-- Tên đăng nhập: `admin`
-- Mật khẩu: `Vimes@Kho2026`
+## Chạy local (không Docker)
 
-## Chức năng
+Cần PostgreSQL đang chạy, tạo database trước rồi copy env:
 
-- Tạo, sửa và xóa phiếu nhập nháp.
-- Hoàn tất hoặc hủy phiếu và tự động cập nhật tồn kho.
-- Quản lý kho, sản phẩm, đơn vị tính và lịch sử biến động.
-- Đăng nhập và phân quyền người dùng.
+```bash
+cp .env.example .env
+# Sửa DATABASE_URL, JWT_SECRET trong .env cho phù hợp
+npm install
+npm run dev -w @vimes/api   # port 3000
+npm run dev -w @vimes/web   # port 5173
+```
+
+Lần đầu cần tạo tài khoản admin:
+
+```bash
+ADMIN_USERNAME=admin ADMIN_PASSWORD=... ADMIN_DISPLAY_NAME=Admin npm run bootstrap-admin -w @vimes/api
+```
 
 ## Kiểm tra
 
 ```bash
-npm install
 npm run typecheck
 npm test
-npm run build
+npm run format:check
 ```
 
-Swagger: http://localhost:8080/docs
+Integration test cần database riêng (không dùng database chính), truyền `DATABASE_URL` trỏ vào db có hậu tố `_test`:
+
+```bash
+DATABASE_URL=postgres://...@localhost:5432/vimes_test npm run test:integration -w @vimes/api
+```
+
+## Cấu trúc
+
+```
+apps/
+  api/      Express API, migration, domain logic
+  web/      React SPA
+apps/api/sql/
+  001_schema.sql    Schema chính (products, receipts, inventory...)
+  002_security.sql  Users, sessions, audit_logs
+```
