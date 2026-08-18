@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { api } from './api';
-type Kind = 'products' | 'warehouses' | 'units';
+import { catalogPayload, type CatalogKind as Kind } from './catalogPayload';
 const rank = { VIEWER: 0, WAREHOUSE_STAFF: 1, MANAGER: 2, ADMIN: 3 } as const;
 export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
   const [kind, setKind] = useState<Kind>('products'),
     [editing, setEditing] = useState<any>(null),
     [form, setForm] = useState<any>({}),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [confirmingId, setConfirmingId] = useState<string | null>(null);
   const qc = useQueryClient(),
     canManage = rank[userRole] >= rank.MANAGER;
   const { data } = useQuery<any[]>({ queryKey: [kind], queryFn: () => api('/' + kind) });
@@ -17,6 +18,7 @@ export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
       setEditing(null);
       setForm({});
       setError('');
+      setConfirmingId(null);
       qc.invalidateQueries({ queryKey: [kind] });
     },
     failed = (reason: Error) => setError(reason.message);
@@ -24,7 +26,7 @@ export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
     mutationFn: () =>
       api('/' + kind + (editing?.id ? '/' + editing.id : ''), {
         method: editing?.id ? 'PUT' : 'POST',
-        body: JSON.stringify(form),
+        body: JSON.stringify(catalogPayload(kind, form)),
       }),
     onSuccess: done,
     onError: failed,
@@ -37,19 +39,18 @@ export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
   const start = (item?: any) => {
       setError('');
       setEditing(item ?? { new: true });
-      setForm(
-        item
-          ? {
-              sku: item.sku,
-              code: item.code,
-              name: item.name,
-              brand: item.brand ?? '',
-              specification: item.specification ?? '',
-              address: item.address ?? '',
-              unit_id: item.unit_id,
-            }
-          : {}
-      );
+      if (!item) setForm({});
+      else if (kind === 'products')
+        setForm({
+          sku: item.sku,
+          name: item.name,
+          brand: item.brand ?? '',
+          specification: item.specification ?? '',
+          unit_id: item.unit_id,
+        });
+      else if (kind === 'warehouses')
+        setForm({ code: item.code, name: item.name, address: item.address ?? '' });
+      else setForm({ code: item.code, name: item.name });
     },
     pending = save.isPending || stop.isPending;
   return (
@@ -178,7 +179,7 @@ export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
             <tr>
               <th>Mã</th>
               <th>Tên</th>
-              <th>Thông tin</th>
+              {kind !== 'units' && <th>{kind === 'products' ? 'Đơn vị tính' : 'Địa chỉ'}</th>}
               <th>Thao tác</th>
             </tr>
           </thead>
@@ -187,20 +188,39 @@ export function CatalogPage({ userRole }: { userRole: keyof typeof rank }) {
               <tr key={item.id}>
                 <td>{item.sku || item.code}</td>
                 <td>{item.name}</td>
-                <td>{item.unit_name || item.address || '—'}</td>
+                {kind !== 'units' && (
+                  <td>
+                    {kind === 'products'
+                      ? item.unit_name || 'Chưa cập nhật'
+                      : item.address || 'Chưa cập nhật'}
+                  </td>
+                )}
                 <td>
                   {canManage && (
-                    <>
+                    <div style={{ display: 'flex', gap: '8px' }}>
                       <button disabled={pending} onClick={() => start(item)}>
                         Sửa
                       </button>
-                      <button
-                        disabled={pending}
-                        onClick={() => confirm('Ngừng sử dụng?') && stop.mutate(item.id)}
-                      >
-                        Ngừng dùng
-                      </button>
-                    </>
+                      {confirmingId === item.id ? (
+                        <span className="inline-confirm" role="status">
+                          Xác nhận ngừng dùng?
+                          <button
+                            className="danger"
+                            disabled={pending}
+                            onClick={() => stop.mutate(item.id)}
+                          >
+                            {stop.isPending ? 'Đang xử lý…' : 'Xác nhận'}
+                          </button>
+                          <button disabled={pending} onClick={() => setConfirmingId(null)}>
+                            Hủy
+                          </button>
+                        </span>
+                      ) : (
+                        <button disabled={pending} onClick={() => setConfirmingId(item.id)}>
+                          Ngừng dùng
+                        </button>
+                      )}
+                    </div>
                   )}
                 </td>
               </tr>
