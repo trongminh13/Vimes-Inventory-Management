@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: vimes
+      POSTGRES_USER: vimes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vimes}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./apps/api/sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vimes -d vimes"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports: ["5432:5432"]
+  api:
+    image: apply-dev-api
+    build: {context: ., dockerfile: apps/api/Dockerfile}
+    environment:
+      DATABASE_URL: postgres://vimes:${POSTGRES_PASSWORD:-vimes}@db:5432/vimes
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:-development-only-change-me}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      PG_NATIVE: "true"
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  web:
+    build: {context: ., dockerfile: apps/web/Dockerfile}
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+    ports: ["8080:80"]
+  bootstrap:
+    image: apply-dev-api
+    environment:
+      DATABASE_URL: postgres://vimes:${POSTGRES_PASSWORD:-vimes}@db:5432/vimes
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: Vimes@Kho2026
+      ADMIN_DISPLAY_NAME: Quản trị viên
+    command: ["node", "apps/api/dist/bootstrap.js"]
+    depends_on:
+      api: {condition: service_healthy}
+    restart: "no"
+volumes:
+  postgres_data:
