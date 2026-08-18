@@ -31,6 +31,9 @@ npm test
 npm run build
 ```
 
+Unit test bao gồm validation, tính thành tiền/tổng tiền, đọc số tiền và payload danh mục.
+Integration test kiểm tra xác thực, CSRF, transaction tạo phiếu và cập nhật tồn kho.
+
 Integration test chỉ chạy trên database có tên kết thúc bằng `_test`:
 
 ```bash
